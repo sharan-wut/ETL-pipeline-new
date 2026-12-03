@@ -37,7 +37,7 @@ The project deliberately stays small:
 - No workflow orchestrator
 - No Spark, Docker, Kafka, or machine learning
 - All Python ETL code in one `main.py`
-- All SQL analysis in one `queries.sql`
+- All SQL analysis in one `queries.sql` (5 beginner-friendly queries)
 
 ## 3. Business problem
 
@@ -63,7 +63,7 @@ This pipeline helps answer:
 5. Calculate an approximate resolution time for closed requests.
 6. Load the transformed data into PostgreSQL with SQLAlchemy and Pandas `to_sql()`.
 7. Prevent duplicate database rows when the pipeline is run multiple times.
-8. Answer business questions with PostgreSQL SQL queries.
+8. Answer five business questions with simple PostgreSQL SQL queries.
 9. Generate three useful Matplotlib charts.
 10. Print a clear cleaning report and pipeline summary.
 
@@ -198,8 +198,7 @@ removed before extraction.
 
 ### Batching
 
-The official API documents no batch-size limit. The pipeline sends up to
-`SR_BATCH_SIZE` numbers per request, with a default of 20:
+The project sends 20 service request numbers per request:
 
 ```json
 {
@@ -249,8 +248,6 @@ The pipeline:
 
 - Checks HTTP status codes.
 - Gives a specific message for `401` (bad key) and `403` (not subscribed).
-- Retries temporary `502`, `503`, and `504` errors.
-- Honors a short `Retry-After` value for `429` rate limits.
 - Treats `404` as "none of the numbers in this batch were found".
 - Validates the `SRResponses` response structure.
 - Handles connection errors and invalid JSON.
@@ -325,20 +322,7 @@ Cleaning steps:
 11. **Save the cleaned dataset**  
     The valid transformed records are written to `data/cleaned_data.csv`.
 
-### Cleaning report
-
-After transformation the program prints:
-
-```text
-Records extracted
-Duplicates removed
-Invalid records removed
-Missing values handled
-Records remaining after cleaning
-```
-
-It also prints details for missing IDs, filled text values, invalid dates,
-closed-before-created records, and requests with no closed date.
+After cleaning, the program prints how many duplicates and bad-date rows were removed and saves the cleaned CSV.
 
 ## 10. PostgreSQL schema
 
@@ -372,19 +356,10 @@ One agency can receive many requests. Each request belongs to one agency.
 
 ### Avoiding duplicates on repeated runs
 
-Pandas `to_sql()` writes each DataFrame into a temporary staging table. The
-pipeline then uses PostgreSQL:
-
-```sql
-INSERT INTO ... SELECT ... FROM ..._staging
-ON CONFLICT (...) DO NOTHING;
-```
-
-- `agencies` conflicts on `agency_id`
-- `complaints` conflicts on `unique_key`
-
-The staging tables are dropped after loading. Running `python main.py` again
-will not create duplicate agencies or requests.
+Before inserting, the code reads existing `agency_id` and `unique_key` values
+from PostgreSQL. It filters the DataFrame to only new rows, then uses Pandas
+`to_sql()` with `if_exists='append'`. Running the pipeline again should insert
+0 new rows when the data has not changed.
 
 ## 11. SQL business questions
 
@@ -392,14 +367,11 @@ All queries are in `queries.sql`.
 
 | Query | Business question | SQL features |
 |---|---|---|
-| 1 | Top 10 complaint types | `GROUP BY`, `ORDER BY`, `LIMIT` |
-| 2 | Complaints by borough | `GROUP BY`, `ORDER BY` |
-| 3 | Average resolution time by agency | `JOIN`, `AVG`, `COUNT`, `GROUP BY` |
-| 4 | Rank complaint types within each borough | `RANK() OVER (PARTITION BY ...)` |
-| 5 | Monthly request trends | `DATE_TRUNC`, `GROUP BY` |
-| 6 | Agencies with the most requests | `JOIN`, `COUNT`, `GROUP BY`, `ORDER BY` |
-| 7 | Compare resolution time by complaint type | `GROUP BY`, `AVG`, `HAVING`, `ORDER BY` |
-| 8 | Current status distribution | `GROUP BY`, `ORDER BY` |
+| 1 | Top 10 complaint types | `COUNT`, `GROUP BY`, `ORDER BY` |
+| 2 | Average resolution time by agency | `JOIN`, `AVG`, `COUNT`, `GROUP BY`, `ORDER BY` |
+| 3 | Rank complaint types within each borough | `RANK() OVER (PARTITION BY ...)` |
+| 4 | Monthly request trends | `DATE_TRUNC`, `COUNT`, `GROUP BY`, `ORDER BY` |
+| 5 | Requests by borough and status | `COUNT`, `GROUP BY`, `ORDER BY` |
 
 Run them with:
 
@@ -483,8 +455,6 @@ NYC311_API_BASE_URL=https://api.nyc.gov/public/api
 
 # Input service request numbers
 SR_NUMBERS_FILE=data/sr_numbers.txt
-SR_BATCH_SIZE=20
-REQUEST_TIMEOUT=30
 
 # PostgreSQL configuration
 DB_HOST=localhost
@@ -499,8 +469,6 @@ Important:
 - `.env` is ignored by Git because it contains credentials.
 - `.env.example` contains placeholders only.
 - Do not paste the API key into chat, screenshots, or GitHub.
-- Change `SR_BATCH_SIZE` only if you have a reason to use a different batch size.
-- Keep `REQUEST_TIMEOUT` at 30 seconds unless your network is slow.
 
 ### Step 4: Add service request numbers
 
@@ -566,12 +534,12 @@ Use this sequence:
 4. **Loading**  
    SQLAlchemy connects to PostgreSQL. The pipeline creates an `agencies` table
    and a `complaints` table with a primary-key/foreign-key relationship. Pandas
-   `to_sql()` writes to staging tables, and `ON CONFLICT DO NOTHING` makes
-   repeated runs safe.
+   the code checks existing IDs, appends only new rows with `to_sql()`, and
+   prevents duplicates on repeated runs.
 
 5. **Analysis**  
-   `queries.sql` uses `JOIN`, `GROUP BY`, aggregate functions, and
-   `RANK() OVER (PARTITION BY ...)` to answer the business questions.
+   `queries.sql` uses `GROUP BY`, `ORDER BY`, `COUNT()`, `AVG()`, `JOIN`,
+   `RANK() OVER (PARTITION BY ...)`, and `DATE_TRUNC()` to answer business questions.
 
 6. **Visualization**  
    Matplotlib produces three static charts: top complaint types, requests by
