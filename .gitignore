@@ -1,0 +1,13 @@
+# Secrets
+.env
+
+# Python cache and virtual environments
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Generated ETL outputs
+data/raw_data.json
+data/cleaned_data.csv
+visualizations/*.png
